@@ -1,0 +1,27 @@
+# Adaptive Workload Controller
+
+A dependency-free Python CLI for macOS that adjusts how many background jobs it launches based on CPU load, battery state, and queue depth. It manages commands submitted through a JSON manifest and runs in the terminal until the queue drains.
+
+## Try it
+
+Requires Python 3.10 or later. Run from this directory.
+
+```sh
+python3 controller.py example-jobs.json
+python3 benchmark.py
+python3 controller.py example-jobs.json --policy learned --model model.json
+```
+
+Replace the sample jobs with independent commands you want to run, such as one image conversion per input file. Each entry is an argument array. Use separate output paths for jobs that can run concurrently. A worker limit controls how many commands are started at once. If the limit falls, current jobs finish naturally and the controller delays new launches. The controller logs profile changes and exits with a failure status if any command fails.
+
+By default, the controller samples workload every two seconds, refreshes battery telemetry every 15 seconds, and waits at least six seconds between profile changes. Conserve runs one job at a time, balance uses half the configured capacity rounded up, and boost allows full capacity. Low battery caps all policies at one job. Use `--max-workers` to choose a capacity that fits the workload.
+
+## Research implementation
+
+The learned policy implements the paper's disjoint LinUCB model. Each profile has its own ridge-regression state. The benchmark updates the inverse covariance with a Sherman–Morrison rank-one update, and uses the confidence bonus when choosing actions during training. The deployed policy scores profiles using the learned reward estimates. The default live policy uses rules. [Li et al., 2010](https://arxiv.org/abs/1003.0146)
+
+## Benchmark
+
+The benchmark trains on short synthetic CPU workloads, saves the fitted model to `model.json`, and evaluates fixed, rules, and learned policies on separate workload configurations. It prints JSON with completed jobs per second, p95 response time for a periodic CPU probe, CPU overhead including the probe, and peak memory for the benchmark runner. Each evaluation policy sees the same scripted competing load and battery scenarios. Battery state is simulated and concurrency acts as a penalty in the training reward. Energy use requires an independent measurement.
+
+Live CPU pressure comes from the host's one-minute load average. The benchmark uses scripted contention and a probe, so benchmark scores do not establish how the learned policy handles real foreground apps. The live controller supplies zero for the benchmark-only responsiveness feature. The included model training is meant to demonstrate the research workflow. For a real workload, compare policies on repeated runs and measure latency inside the interactive application.
