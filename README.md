@@ -24,4 +24,10 @@ The learned policy implements the paper's disjoint LinUCB model. Each profile ha
 
 The benchmark trains on short synthetic CPU workloads, saves the fitted model to `model.json`, and evaluates fixed, rules, and learned policies on separate workload configurations. It prints JSON with completed jobs per second, p95 response time for a periodic CPU probe, CPU overhead including the probe, and peak memory for the benchmark runner. Each evaluation policy sees the same scripted competing load and battery scenarios. Battery state is simulated and concurrency acts as a penalty in the training reward. Energy use requires an independent measurement.
 
+Evaluation runs three trials per policy and scenario by default, shuffling policy order each repeat. Each scenario reports the median for each metric and its minimum and maximum under `ranges`. Top-level metrics average the scenario medians. Training still runs once per benchmark invocation.
+
+```sh
+python3 benchmark.py --seconds 3 --repeats 5
+```
+
 Live CPU pressure comes from the host's one-minute load average. The benchmark uses scripted contention and a probe, so benchmark scores do not establish how the learned policy handles real foreground apps. The live controller supplies zero for the benchmark-only responsiveness feature. The included model training is meant to demonstrate the research workflow. For a real workload, compare policies on repeated runs and measure latency inside the interactive application.

@@ -14,7 +14,7 @@ import time
 
 ACTIONS = ("conserve", "balance", "boost")
 
-#Defined as the Batteyr function that prepares for the 
+# Read power source and charge from macOS. Missing values mean the reading is unknown.
 def battery():
     try:
         report = subprocess.check_output(
@@ -29,6 +29,7 @@ def battery():
     )
 
 
+# Keep the feature order identical during training and live decisions.
 def features(load, on_battery, charge, queued, responsiveness):
     return [
         1.0, min(load, 2.0), float(on_battery is True),
@@ -54,6 +55,7 @@ class LinUCB:
         }
 
     def choose(self, context, exploration=0.0):
+        # Score each profile by its expected reward plus a bonus for uncertainty.
         def score(arm):
             state = self.arms[arm]
             projected = [dot(row, context) for row in state["inverse"]]
@@ -66,6 +68,7 @@ class LinUCB:
         state = self.arms[arm]
         inverse = state["inverse"]
         projected = [dot(row, context) for row in inverse]
+        # Update the inverse directly so each observation avoids a matrix inversion.
         divisor = 1 + dot(context, projected)
         for i, row in enumerate(inverse):
             for j in range(len(row)):
@@ -115,6 +118,7 @@ class JobQueue:
         self.running = active
 
     def fill(self, limit):
+        # A lower limit delays new jobs while existing jobs finish naturally.
         while self.pending and len(self.running) < limit:
             command = self.pending.popleft()
             try:
@@ -162,14 +166,17 @@ def run(args):
             queue.reap()
             now = time.monotonic()
             if queue.pending and now >= next_sample:
+                # Cache the battery reading to avoid launching pmset on every sample.
                 if now >= next_battery_read:
                     on_battery, charge = battery()
                     next_battery_read = now + 15
                 load = os.getloadavg()[0] / (os.cpu_count() or 1)
+                # The live runner has no responsiveness probe, so it supplies zero.
                 context = features(load, on_battery, charge, len(queue.pending), 0)
                 desired = select(args.policy, context, model)
                 if on_battery and charge is not None and charge <= 25:
                     desired = "conserve"
+                # The cooldown prevents rapid switches between profiles.
                 if desired != mode and now >= next_change:
                     mode = desired
                     next_change = now + args.cooldown
