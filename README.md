@@ -1,4 +1,4 @@
-# Adaptive Workload Controller
+# OptimizeMe! The Adaptive Workload Controller
 
 A dependency-free Python CLI for macOS that adjusts how many background jobs it launches based on CPU load, battery state, and queue depth. It manages commands submitted through a JSON manifest and runs in the terminal until the queue drains.
 
@@ -31,3 +31,11 @@ python3 benchmark.py --seconds 3 --repeats 5
 ```
 
 Live CPU pressure comes from the host's one-minute load average. The benchmark uses scripted contention and a probe, so benchmark scores do not establish how the learned policy handles real foreground apps. The live controller supplies zero for the benchmark-only responsiveness feature. The included model training is meant to demonstrate the research workflow. For a real workload, compare policies on repeated runs and measure latency inside the interactive application.
+
+## Background app suggestions
+
+Run `python3 app_monitor.py` in a terminal for opt-in suggestions about CPU-heavy background apps. Add `--report-only` to see suggestions without prompts. By default it samples every 30 seconds, waits until an app has been out of the foreground for at least five minutes, and checks for at least 25% CPU. A reading of 100% represents roughly one fully used logical CPU core.
+
+The monitor uses online anomaly detection. It learns an exponentially weighted mean and variance for each app's main process during background use. It suggests quitting after two qualifying samples above the learned range or above twice the configured CPU threshold. The prompt includes the current CPU reading and learned background average. Typing `y` requests a normal quit through macOS and lets the app handle unsaved work.
+
+Foreground activity is an approximation of use. Downloads, calls, and exports may still matter while an app is in the background. Measurements cover the main process of visible macOS apps, so CPU used by helpers may be missed. This monitor is separate from the LinUCB job scheduler and needs no third-party packages.
