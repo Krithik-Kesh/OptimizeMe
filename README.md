@@ -1,27 +1,92 @@
-# Adaptive Workload Controller
+<h1 align="center">OptimizeMe!</h1>
+<p align="center"><strong>The adaptive workload controller for macOS</strong></p>
+<p align="center">
+  See which apps are using CPU, review sustained background activity, and try a research-based scheduler from a local dashboard.
+</p>
+<p align="center">
+  <a href="https://github.com/Krithik-Kesh/OptimizeMe/releases">Releases</a> ·
+  <a href="#what-you-can-do">Features</a> ·
+  <a href="#the-research-behind-the-scheduler">Research</a> ·
+  <a href="#benchmark-results">Benchmark</a> ·
+  <a href="#run-from-source">Development</a>
+</p>
 
-A dependency-free Python CLI for macOS that adjusts how many background jobs it launches based on CPU load, battery state, and queue depth. It manages commands submitted through a JSON manifest and runs in the terminal until the queue drains.
+---
 
-## Try it
+## Open the app
 
-Requires Python 3.10 or later. Run from this directory.
+1. Check [GitHub Releases](https://github.com/Krithik-Kesh/OptimizeMe/releases) for the macOS ZIP. If an asset hasn't been published, see [Build the macOS app](#build-the-macos-app).
+2. Unzip it and move **OptimizeMe.app** to **Applications**.
+3. Open the app in Finder. The dashboard opens in your default browser. Use **Quit OptimizeMe** in the dashboard to stop it.
+
+The bundle includes Python and the dashboard assets. Everyday use requires no Terminal commands. The current packaged build targets **Intel Macs** and is **not notarized**. macOS may block the downloaded build. [Apple’s notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+
+## What you can do
+
+- **See what’s running.** View system load, battery status, and CPU usage for visible apps on your Mac.
+- **Review background CPU alerts.** OptimizeMe learns a typical background CPU level for each app and flags sustained high usage. You decide whether to request a normal quit.
+- **Try the workload scheduler.** Run bundled sample jobs with fixed concurrency, hand-written rules, or LinUCB. See the chosen profile, worker limit, jobs completed, and elapsed time.
+
+The dashboard runs locally. App CPU readings cover the main process, so activity in helpers can be missed. An app can still be doing useful work while it’s in the background.
+
+## The research behind the scheduler
+
+> How many background jobs should run at once when faster completion can make the computer feel less responsive?
+
+OptimizeMe implements **disjoint LinUCB** from scratch in Python. The original paper used the algorithm to choose news articles. Here, the choices are **Conserve** (one job), **Balance** (half capacity, rounded up), and **Boost** (full configured capacity). [Li, Chu, Langford & Schapire, *A Contextual-Bandit Approach to Personalized News Article Recommendation* (2010)](https://arxiv.org/abs/1003.0146)
+
+- **Learn from one action at a time.** Each training round tries one profile under a synthetic workload. The reward favors higher job throughput and lower probe latency. Simulated battery scenarios add a penalty for higher worker limits.
+- **Balance exploration and exploitation.** Each profile has a separate ridge-regression model. During training, an uncertainty bonus gives less-tested profiles a chance. A Sherman–Morrison update maintains the inverse matrix as new observations arrive.
+- **Use the saved model.** The live learned policy uses system load, battery state, and queue depth to score profiles. It uses the learned reward estimates without updating the model. Hand-written rules are the default, and the live controller applies a low-battery worker cap across policies.
+
+[Scheduler implementation](controller.py) · [Training and evaluation](benchmark.py)
+
+The **app monitor** uses a separate online anomaly detector. It learns a running mean and variance for each app’s background CPU usage. The dashboard asks for confirmation before asking macOS to quit a flagged app. [App monitor implementation](app_monitor.py)
+
+## Benchmark results
+
+In one synthetic run with **45 evaluation trials** (five repeats across three scenarios and three policies), LinUCB completed **3.94 jobs/sec** compared with **2.65 jobs/sec** for the hand-written rules. LinUCB also had higher average p95 probe latency (**54.92 ms** versus **38.25 ms**). In that run it got more background work done, with a cost to responsiveness.
+
+Each scenario reports its median and observed range for throughput, p95 probe latency, and CPU used by the controller and probe. Headline results average the scenario medians. Battery state is simulated, and the live controller lacks the benchmark’s responsiveness input. The results describe synthetic workload performance. Actual battery savings and foreground app responsiveness need separate measurements.
+
+Reproduce the evaluation from the project directory:
+
+```sh
+python3 benchmark.py --seconds 1 --training-rounds 24 --repeats 5 --model /tmp/optimizeme-model.json
+```
+
+## Run from source
+
+Requires **macOS and Python 3.10+**. The runtime uses the Python standard library and plain JavaScript.
+
+```sh
+python3 server.py
+```
+
+The dashboard opens at `http://127.0.0.1:8765`. Use `--port` to choose another port or `--no-browser` to skip opening the browser.
+
+<details>
+<summary><strong>Command-line tools</strong></summary>
 
 ```sh
 python3 controller.py example-jobs.json
 python3 benchmark.py
 python3 controller.py example-jobs.json --policy learned --model model.json
+python3 app_monitor.py --report-only
 ```
 
-Replace the sample jobs with independent commands you want to run, such as one image conversion per input file. Each entry is an argument array. Use separate output paths for jobs that can run concurrently. A worker limit controls how many commands are started at once. If the limit falls, current jobs finish naturally and the controller delays new launches. The controller logs profile changes and exits with a failure status if any command fails.
+Supply your own job manifest as a JSON array of argument arrays. Lowering the worker limit lets running jobs finish and delays new launches. Use `--max-workers` to set the maximum concurrency.
 
-By default, the controller samples workload every two seconds, refreshes battery telemetry every 15 seconds, and waits at least six seconds between profile changes. Conserve runs one job at a time, balance uses half the configured capacity rounded up, and boost allows full capacity. Low battery caps all policies at one job. Use `--max-workers` to choose a capacity that fits the workload.
+</details>
 
-## Research implementation
+## Build the macOS app
 
-The learned policy implements the paper's disjoint LinUCB model. Each profile has its own ridge-regression state. The benchmark updates the inverse covariance with a Sherman–Morrison rank-one update, and uses the confidence bonus when choosing actions during training. The deployed policy scores profiles using the learned reward estimates. The default live policy uses rules. [Li et al., 2010](https://arxiv.org/abs/1003.0146)
+Install PyInstaller in your build environment and run the spec from the project directory. Run `python3 benchmark.py` first if you want to include a trained LinUCB model in the bundle.
 
-## Benchmark
+```sh
+python3 -m pip install pyinstaller
+python3 -m PyInstaller OptimizeMe.spec
+open dist/OptimizeMe.app
+```
 
-The benchmark trains on short synthetic CPU workloads, saves the fitted model to `model.json`, and evaluates fixed, rules, and learned policies on separate workload configurations. It prints JSON with completed jobs per second, p95 response time for a periodic CPU probe, CPU overhead including the probe, and peak memory for the benchmark runner. Each evaluation policy sees the same scripted competing load and battery scenarios. Battery state is simulated and concurrency acts as a penalty in the training reward. Energy use requires an independent measurement.
-
-Live CPU pressure comes from the host's one-minute load average. The benchmark uses scripted contention and a probe, so benchmark scores do not establish how the learned policy handles real foreground apps. The live controller supplies zero for the benchmark-only responsiveness feature. The included model training is meant to demonstrate the research workflow. For a real workload, compare policies on repeated runs and measure latency inside the interactive application.
+The bundle targets the architecture of the Python interpreter used to build it. For GitHub distribution, package the entire `.app` in a ZIP and attach it as a release asset. [GitHub release guide](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)

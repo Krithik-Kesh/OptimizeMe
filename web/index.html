@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OptimizeMe! · Workload Dashboard</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div><p class="label">MAC PERFORMANCE</p><h1>OptimizeMe<span>!</span></h1></div>
+      <div class="header-actions"><p id="status" class="status" role="status">Connecting to this Mac…</p><button id="quit" type="button" disabled>Quit OptimizeMe</button></div>
+    </header>
+    <section class="metrics" aria-label="System overview">
+      <article><h2>Battery</h2><strong id="battery">—</strong><p id="power">Power source pending</p></article>
+      <article><h2>System load</h2><strong id="load">—</strong><p>One-minute load per logical core</p></article>
+      <article><h2>CPU alerts</h2><strong id="alerts">—</strong><p>Background apps flagged for review</p></article>
+    </section>
+    <section class="panel">
+      <h2>App activity</h2>
+      <p id="activity-summary">Checking visible apps…</p>
+      <div class="scroll"><table>
+        <thead><tr><th scope="col">App</th><th scope="col">CPU now</th><th scope="col">Usual background CPU</th><th scope="col">Activity</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
+        <tbody id="apps"></tbody>
+      </table></div>
+      <p id="notice" role="status"></p>
+    </section>
+    <details class="panel demo-panel">
+      <summary>Try the workload scheduler</summary>
+      <p>Run the bundled sample jobs to see how the controller chooses a worker limit.</p>
+      <form id="demo">
+        <label for="policy">Policy</label>
+        <select id="policy"><option value="rules">Hand-written rules</option><option value="learned">LinUCB</option><option value="fixed">Fixed concurrency</option></select>
+        <button type="submit" disabled>Run sample jobs</button>
+      </form>
+      <p id="demo-status" role="status"></p>
+      <dl id="demo-results" hidden>
+        <div><dt>Profile</dt><dd id="demo-profile">—</dd></div>
+        <div><dt>Worker limit</dt><dd id="demo-limit">—</dd></div>
+        <div><dt>Jobs completed</dt><dd id="demo-count">—</dd></div>
+        <div><dt>Elapsed time</dt><dd id="demo-time">—</dd></div>
+      </dl>
+    </details>
+  </main>
+</body>
+</html>
