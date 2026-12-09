@@ -11,6 +11,11 @@
   <a href="#run-from-source">Development</a>
 </p>
 
+
+<p align="center">
+  <img src="docs/optimizeme-dashboard.png" alt="OptimizeMe dashboard showing battery status, CPU usage by app, and scheduler controls" width="760">
+</p>
+
 ---
 
 ## Open the app
