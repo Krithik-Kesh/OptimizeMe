@@ -17,9 +17,9 @@
 
 1. Check [GitHub Releases](https://github.com/Krithik-Kesh/OptimizeMe/releases) for the macOS ZIP. If an asset hasn't been published, see [Build the macOS app](#build-the-macos-app).
 2. Unzip it and move **OptimizeMe.app** to **Applications**.
-3. Open the app in Finder. The dashboard opens in your default browser. Use **Quit OptimizeMe** in the dashboard to stop it.
+3. Open the app in Finder. The dashboard opens in its own macOS window. Close the window or choose **Quit OptimizeMe** to stop the app.
 
-The bundle includes Python and the dashboard assets. Everyday use requires no Terminal commands. The current packaged build targets **Intel Macs** and is **not notarized**. macOS may block the downloaded build. [Apple’s notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+The app is a compiled Swift executable that uses native macOS controls. The Intel build is approximately 200 KB on disk. The current local build is ad hoc signed. An Apple-notarized release requires Developer ID signing. [Apple’s notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
 
 ## What you can do
 
@@ -33,15 +33,15 @@ The dashboard runs locally. App CPU readings cover the main process, so activity
 
 > How many background jobs should run at once when faster completion can make the computer feel less responsive?
 
-OptimizeMe implements **disjoint LinUCB** from scratch in Python. The original paper used the algorithm to choose news articles. Here, the choices are **Conserve** (one job), **Balance** (half capacity, rounded up), and **Boost** (full configured capacity). [Li, Chu, Langford & Schapire, *A Contextual-Bandit Approach to Personalized News Article Recommendation* (2010)](https://arxiv.org/abs/1003.0146)
+The research code implements **disjoint LinUCB** from scratch in Python. The Swift app reads the fitted model and scores the three profiles for its bundled scheduler demo. The original paper used the algorithm to choose news articles. Here, the choices are **Conserve** (one job), **Balance** (half capacity, rounded up), and **Boost** (full configured capacity). [Li, Chu, Langford & Schapire, *A Contextual-Bandit Approach to Personalized News Article Recommendation* (2010)](https://arxiv.org/abs/1003.0146)
 
 - **Learn from one action at a time.** Each training round tries one profile under a synthetic workload. The reward favors higher job throughput and lower probe latency. Simulated battery scenarios add a penalty for higher worker limits.
 - **Balance exploration and exploitation.** Each profile has a separate ridge-regression model. During training, an uncertainty bonus gives less-tested profiles a chance. A Sherman–Morrison update maintains the inverse matrix as new observations arrive.
 - **Use the saved model.** The live learned policy uses system load, battery state, and queue depth to score profiles. It uses the learned reward estimates without updating the model. Hand-written rules are the default, and the live controller applies a low-battery worker cap across policies.
 
-[Scheduler implementation](controller.py) · [Training and evaluation](benchmark.py)
+[Scheduler implementation](research/controller.py) · [Training and evaluation](research/benchmark.py)
 
-The **app monitor** uses a separate online anomaly detector. It learns a running mean and variance for each app’s background CPU usage. The dashboard asks for confirmation before asking macOS to quit a flagged app. [App monitor implementation](app_monitor.py)
+The **app monitor** uses a separate online anomaly detector. It learns a running mean and variance for each app’s background CPU usage. The dashboard asks for confirmation before asking macOS to quit a flagged app. [App monitor implementation](research/app_monitor.py)
 
 ## Benchmark results
 
@@ -52,23 +52,20 @@ Each scenario reports its median and observed range for throughput, p95 probe la
 Reproduce the evaluation from the project directory:
 
 ```sh
-python3 benchmark.py --seconds 1 --training-rounds 24 --repeats 5 --model /tmp/optimizeme-model.json
+python3 research/benchmark.py --seconds 1 --training-rounds 24 --repeats 5 --model /tmp/optimizeme-model.json
 ```
 
 ## Run from source
 
-Requires **macOS and Python 3.10+**. The runtime uses the Python standard library and plain JavaScript.
-
-```sh
-python3 server.py
-```
-
-The dashboard opens at `http://127.0.0.1:8765`. Use `--port` to choose another port or `--no-browser` to skip opening the browser.
+The `macos/` directory contains the Swift app. The `research/` directory contains the original Python scheduler, benchmark, and CLI monitor.
 
 <details>
-<summary><strong>Command-line tools</strong></summary>
+<summary><strong>Python research tools</strong></summary>
+
+Requires macOS and Python 3.10+.
 
 ```sh
+cd research
 python3 controller.py example-jobs.json
 python3 benchmark.py
 python3 controller.py example-jobs.json --policy learned --model model.json
@@ -81,12 +78,11 @@ Supply your own job manifest as a JSON array of argument arrays. Lowering the wo
 
 ## Build the macOS app
 
-Install PyInstaller in your build environment and run the spec from the project directory. Run `python3 benchmark.py` first if you want to include a trained LinUCB model in the bundle.
+Build with the macOS Swift toolchain. The app targets the build Mac’s architecture and macOS 12 or later. The build includes the trained model when `research/model.json` is present.
 
 ```sh
-python3 -m pip install pyinstaller
-python3 -m PyInstaller OptimizeMe.spec
+./build-app.sh
 open dist/OptimizeMe.app
 ```
 
-The bundle targets the architecture of the Python interpreter used to build it. For GitHub distribution, package the entire `.app` in a ZIP and attach it as a release asset. [GitHub release guide](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
+The default output is `dist/OptimizeMe.app`. To distribute it on GitHub, create a ZIP containing the entire app bundle and attach it as a release asset. [GitHub release guide](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
