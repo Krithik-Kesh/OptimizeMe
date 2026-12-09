@@ -36,7 +36,7 @@ class Dashboard:
         self.histories = {}
         self.snapshot = {"apps": [], "sampled_at": None, "error": None}
         self.demo = None
-        self.demo_log = []
+        self.demo_summary = {}
         self.demo_status = "idle"
 
     def collect(self):
@@ -82,12 +82,11 @@ class Dashboard:
             command = [sys.executable, entry, str(ROOT / "example-jobs.json"), "--policy", policy]
             if policy == "learned":
                 if not (ROOT / "model.json").is_file():
-                    return ("This build has no model. Train one in the source project and rebuild."
-                            if FROZEN else "Train a model with python3 benchmark.py first.")
+                    return "The LinUCB model is unavailable in this build. Choose another policy."
                 command.extend(["--model", str(ROOT / "model.json")])
             self.demo = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE,
                                          stderr=subprocess.STDOUT, text=True)
-            self.demo_log = []
+            self.demo_summary = {}
             self.demo_status = "running"
             threading.Thread(target=self.read_demo, args=(self.demo,), daemon=True).start()
         return None
@@ -95,8 +94,14 @@ class Dashboard:
     def read_demo(self, process):
         with process.stdout as output:
             for line in output:
-                with self.lock:
-                    self.demo_log = [*self.demo_log[-19:], line.rstrip()]
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(event, dict):
+                    fields = ("profile", "worker_limit", "completed", "failed", "elapsed_seconds")
+                    with self.lock:
+                        self.demo_summary.update({key: event[key] for key in fields if key in event})
         status = process.wait()
         with self.lock:
             self.demo = None
@@ -131,7 +136,9 @@ class Handler(BaseHTTPRequestHandler):
             dashboard = self.server.dashboard
             with dashboard.lock:
                 state = {**dashboard.snapshot, "demo_status": dashboard.demo_status,
-                         "demo_log": dashboard.demo_log, "token": self.server.token}
+                         "demo_summary": dict(dashboard.demo_summary),
+                         "learned_available": (ROOT / "model.json").is_file(),
+                         "token": self.server.token}
             return self.send_json(200, state)
         return self.send_json(404, {"error": "Page not found."})
 

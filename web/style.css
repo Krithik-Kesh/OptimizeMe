@@ -24,7 +24,13 @@ button { color: #181127; background: #c5b4ff; cursor: pointer; font-weight: 650;
 button:disabled { opacity: .65; cursor: default; }
 select { background: #222536; color: inherit; }
 form { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .9rem; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #11131a; padding: .8rem; border-radius: .5rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .header-actions { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+
+.demo-panel summary { font-size: 1.05rem; font-weight: 650; cursor: pointer; }
+.demo-panel[open] summary { margin-bottom: .5rem; }
+#demo-results:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: .6rem; margin: .8rem 0 0; }
+#demo-results div { background: #232635; border-radius: .6rem; padding: .65rem .8rem; }
+#demo-results dt { font-size: .78rem; color: #bcc0d2; }
+#demo-results dd { margin: .3rem 0 0; font-weight: 650; }

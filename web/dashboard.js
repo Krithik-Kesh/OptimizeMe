@@ -67,6 +67,7 @@ async function refresh() {
     const response = await fetch("/api/status");
     if (!response.ok) throw new Error("Local backend unavailable");
     const state = await response.json();
+    if (stopped) return;
     token = state.token;
     byId("quit").disabled = false;
     byId("status").textContent = state.error ? "Telemetry unavailable" :
@@ -77,11 +78,29 @@ async function refresh() {
     byId("load").textContent = state.load_per_core ?? "—";
     byId("alerts").textContent = state.sampled_at ? state.apps.filter(app => app.flagged).length : "—";
     renderApps(state.apps);
-    const log = byId("log");
-    log.hidden = state.demo_log.length === 0;
-    log.textContent = state.demo_log.join("\n");
-    if (state.demo_status !== "idle" && !demoStarting) byId("demo-status").textContent = `Demo ${state.demo_status}.`;
-    byId("demo").querySelector("button").disabled = demoStarting || state.demo_status === "running";
+    const alertCount = state.apps.filter(app => app.flagged).length;
+    byId("activity-summary").textContent = !state.sampled_at ? "Waiting for app activity…" :
+      alertCount ? "Review apps with sustained high background CPU usage." :
+        state.apps.length ? "No apps need attention right now." : "No visible apps found.";
+
+    const learned = byId("policy").querySelector('[value="learned"]');
+    learned.disabled = !state.learned_available;
+    learned.textContent = state.learned_available ? "LinUCB" : "LinUCB (unavailable)";
+    const summary = state.demo_summary;
+    const phase = state.demo_status;
+    byId("demo-results").hidden = Object.keys(summary).length === 0;
+    byId("demo-profile").textContent = summary.profile
+      ? summary.profile[0].toUpperCase() + summary.profile.slice(1) : "—";
+    byId("demo-limit").textContent = summary.worker_limit ?? "—";
+    byId("demo-count").textContent = summary.completed ?? "—";
+    byId("demo-time").textContent = summary.elapsed_seconds == null ? "—" : `${summary.elapsed_seconds} s`;
+    if (!demoStarting) {
+      byId("demo-status").textContent = {
+        idle: "", running: "Running sample jobs…", completed: "Sample jobs complete.",
+        failed: "Some sample jobs failed. You can try again."
+      }[phase];
+    }
+    byId("demo").querySelector("button").disabled = demoStarting || phase === "running";
   } catch {
     token = undefined;
     byId("quit").disabled = true;

@@ -62,4 +62,4 @@ python3 -m PyInstaller OptimizeMe.spec
 open dist/OptimizeMe.app
 ```
 
-The app includes Python and the dashboard assets. It starts a local server on an available port and opens the dashboard in your browser. Use **Quit OptimizeMe** in the dashboard to stop it. To include a trained LinUCB model, run `python3 benchmark.py` before building. The bundle targets the architecture of the Python interpreter used to build it.
+Double-click `dist/OptimizeMe.app` in Finder to launch it. The app includes Python and the dashboard assets. It starts a local server on an available port and opens the dashboard in your browser. Use **Quit OptimizeMe** in the dashboard to stop it. To include a trained LinUCB model, run `python3 benchmark.py` before building. The bundle targets the architecture of the Python interpreter used to build it.
