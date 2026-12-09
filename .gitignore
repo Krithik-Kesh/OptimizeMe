@@ -3,3 +3,5 @@ model.json
 
 /build/
 /dist/
+
+.DS_Store
