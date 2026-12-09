@@ -39,3 +39,27 @@ Run `python3 app_monitor.py` in a terminal for opt-in suggestions about CPU-heav
 The monitor uses online anomaly detection. It learns an exponentially weighted mean and variance for each app's main process during background use. It suggests quitting after two qualifying samples above the learned range or above twice the configured CPU threshold. The prompt includes the current CPU reading and learned background average. Typing `y` requests a normal quit through macOS and lets the app handle unsaved work.
 
 Foreground activity is an approximation of use. Downloads, calls, and exports may still matter while an app is in the background. Measurements cover the main process of visible macOS apps, so CPU used by helpers may be missed. This monitor is separate from the LinUCB job scheduler and needs no third-party packages.
+
+## Local dashboard
+
+Run the Python backend on your Mac. It opens the dashboard in your default browser.
+
+```sh
+python3 server.py
+```
+
+Open `http://127.0.0.1:8765` if the browser doesn't open. Use `--no-browser` to skip automatic launch or `--port` to select another port. The backend binds to the loopback interface and only serves this Mac. Stop it with Ctrl+C.
+
+The dashboard shows battery and load readings, app CPU usage, and background CPU alerts. It asks for confirmation before requesting a normal macOS quit. The scheduler demo runs the bundled sample manifest under your selected policy. To try LinUCB, run `python3 benchmark.py` first to create `model.json`. Your own job manifests can still be run through `controller.py`.
+
+## Build the macOS app
+
+Install PyInstaller in your build environment, then run the spec from the project directory.
+
+```sh
+python3 -m pip install pyinstaller
+python3 -m PyInstaller OptimizeMe.spec
+open dist/OptimizeMe.app
+```
+
+The app includes Python and the dashboard assets. It starts a local server on an available port and opens the dashboard in your browser. Use **Quit OptimizeMe** in the dashboard to stop it. To include a trained LinUCB model, run `python3 benchmark.py` before building. The bundle targets the architecture of the Python interpreter used to build it.

@@ -61,17 +61,17 @@ class AppHistory:
             self.last_active = now
         # Learn the usual background CPU level from the first few inactive samples.
         # Score later observations before updating so spikes cannot raise their own bar.
-        eligible = self.samples >= 4 and now - self.last_active >= idle_seconds
+        idle = now - self.last_active >= idle_seconds
         upper = self.mean + 3 * math.sqrt(max(self.variance, 1))
-        unusually_high = cpu >= floor and (cpu > upper or cpu >= 2 * floor)
-        self.streak = self.streak + 1 if not active and eligible and unusually_high else 0
-        if not active and not self.streak:
+        unusually_high = cpu >= 2 * floor or (self.samples >= 4 and cpu >= floor and cpu > upper)
+        self.streak = self.streak + 1 if not active and unusually_high else 0
+        if not active and not unusually_high:
             weight = 1 / (self.samples + 1) if self.samples < 4 else 0.15
             delta = cpu - self.mean
             self.mean += weight * delta
             self.variance = (1 - weight) * (self.variance + weight * delta**2)
             self.samples += 1
-        return self.streak >= 2 and now - self.last_prompt >= 600
+        return idle and self.streak >= 2 and now - self.last_prompt >= 600
 
 
 def monitor(args):
@@ -81,32 +81,38 @@ def monitor(args):
         apps = json.loads(workspace())
         usage = cpu_usage()
         now = time.monotonic()
-        current = {}
+        live_keys = {(app["pid"], app["launched"]) for app in apps}
+        histories = {key: history for key, history in histories.items() if key in live_keys}
         for app in apps:
             pid, launched = app["pid"], app["launched"]
             key = (pid, launched)
             if pid not in usage:
                 continue
-            history = histories.get(key, AppHistory(now))
-            current[key] = history
+            history = histories.setdefault(key, AppHistory(now))
             cpu = usage[pid]
             if not history.observe(cpu, app["active"], now, args.idle_minutes * 60, args.cpu_percent):
                 continue
             name = app["name"] or f"PID {pid}"
             name = "".join(char for char in name if char.isprintable())
             idle = (now - history.last_active) / 60
+            baseline = (
+                f"{history.mean:.1f}%" if history.samples >= 4 else "still learning"
+            )
             print(f"{name} is using {cpu:.1f}% CPU (usual background level: "
-                  f"{history.mean:.1f}%) and has been out of the foreground "
+                  f"{baseline}) and has been out of the foreground "
                   f"for at least {idle:.1f} min.", flush=True)
             history.last_prompt = now
-            if not args.report_only and input(f"Ask {name} to quit? [y/N] ").strip().lower() == "y":
+            if args.report_only:
+                continue
+            if input(f"Ask {name} to quit? [y/N] ").strip().lower() == "y":
                 outcome = workspace(pid, launched)
                 print({
                     "requested": "Quit requested. The app may ask you to save your work.",
                     "declined": "macOS could not submit the quit request.",
                     "unavailable": "The app is now active or is no longer running.",
                 }[outcome], flush=True)
-        histories = current
+            # A prompt can block for minutes. Refresh telemetry before suggesting another app.
+            break
         time.sleep(args.interval)
 
 
